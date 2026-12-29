@@ -1,0 +1,25 @@
+name: assetops
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Thiếu POSTGRES_DB, xem .env.example}
+      POSTGRES_USER: ${POSTGRES_USER:?Thiếu POSTGRES_USER, xem .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD, xem .env.example}
+    ports:
+      # Chỉ mở cho máy này, không mở ra mạng LAN.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      # Từ bản 18, mount vào thư mục cha, không phải /var/lib/postgresql/data.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # -h 127.0.0.1: lúc khởi tạo lần đầu, server tạm chỉ nghe Unix socket,
+      # nên kiểm tra qua TCP mới biết database đã sẵn sàng thật.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

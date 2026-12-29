@@ -1,6 +1,16 @@
+using AssetOps.Api.Data;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Hàm này chỉ chạy khi có code cần AppDbContext, nên API vẫn khởi động khi thiếu connection string.
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+{
+    var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString("Default")
+        ?? throw new InvalidOperationException("Thiếu ConnectionStrings:Default. Xem mục Chạy local trong README.md.");
+    options.UseNpgsql(connectionString);
+});
 
 builder.Services.AddHealthChecks();
 

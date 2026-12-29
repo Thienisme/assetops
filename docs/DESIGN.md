@@ -133,7 +133,7 @@ Quy ước cho `assets`:
 
 - Bắt buộc: `asset_code`, `public_id`, `name`, `device_type_id`, `branch_id`, `lifecycle_status`, `condition`, `custody_state`, `updated_at`. Các cột còn lại được trống, gồm `room_id` và `purchase_date`.
 - `public_id` do hệ thống sinh, client không gửi lên.
-- `asset_code` do Manager nhập, được trim và viết hoa trước khi lưu, duy nhất toàn hệ thống.
+- `asset_code` do Manager nhập, được trim và viết hoa trước khi lưu, duy nhất toàn hệ thống. Mã chỉ gồm chữ `A-Z` không dấu, số và các ký tự `.` `_` `/` `-`; ký tự phân cách chỉ nằm giữa hai phần chữ hoặc số, ví dụ `ECG-01`.
 
 ### Bảo trì và kiểm định
 
@@ -287,6 +287,8 @@ Thêm unique thường cho `assets.asset_code`, `assets.public_id`, `branches.co
 | `users` | `Manager` và `Employee` phải có `branch_id`; `Admin` và `Technician` phải để trống `branch_id` |
 | `assets` | FK kép `(room_id, branch_id)` → `rooms (id, branch_id)`, cần unique trên `rooms (id, branch_id)` |
 | `assets` | `Disposed` thì `custody_state` phải là `Available`; `InTransfer` thì `room_id` phải trống |
+| `assets` | `asset_code ~ '^[A-Z0-9]+([._/-][A-Z0-9]+)*$'`; `purchase_price >= 0` nếu có |
+| `device_types` | `inspection_reviewed_at` và `inspection_reviewed_by` cùng có hoặc cùng trống |
 | `assignments` | `returned_at >= assigned_at` |
 | `transfers` | `from_branch_id <> to_branch_id`; `closed_at` trống khi và chỉ khi `InTransit` |
 | `maintenance_tickets` | `InProgress`, `Resolved`, `Closed` phải có `technician_id`; `cost >= 0` |

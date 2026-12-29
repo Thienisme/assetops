@@ -13,6 +13,20 @@ Lần đầu:
 ```bash
 cp .env.example .env    # rồi đổi POSTGRES_PASSWORD
 npm --prefix web install
+dotnet tool restore     # dotnet-ef, dùng cho migration
+```
+
+Lưu connection string vào user-secrets, thay `<mật khẩu>` bằng `POSTGRES_PASSWORD` trong `.env`:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5433;Database=assetops;Username=assetops;Password=<mật khẩu>" --project api
+```
+
+Tạo bảng, và chạy lại mỗi khi có migration mới. API không tự chạy migration khi khởi động:
+
+```bash
+docker compose up -d --wait
+dotnet ef database update --project api
 ```
 
 Mỗi phần chạy ở một terminal, từ thư mục gốc:
@@ -26,6 +40,8 @@ npm --prefix web run dev      # Web, http://localhost:5173
 Web gọi API qua `/api`; Vite chuyển tiếp sang cổng 5080 và bỏ tiền tố này. Đặt `VITE_API_BASE_URL` nếu API ở địa chỉ khác.
 
 ## Kiểm tra
+
+`dotnet test` cần Docker đang chạy, vì test tự tạo một PostgreSQL riêng.
 
 ```bash
 dotnet test

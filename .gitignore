@@ -1,0 +1,21 @@
+# Biến môi trường chứa giá trị thật
+.env
+.env.*
+!.env.example
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+
+# Web
+node_modules/
+dist/
+
+# Editor, hệ điều hành
+.vs/
+.vscode/
+.idea/
+.DS_Store
+*.log

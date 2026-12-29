@@ -28,6 +28,15 @@ jobs:
       - run: dotnet restore
       - run: dotnet build --no-restore
       - run: dotnet test --no-build
+      - run: docker build -f api/Dockerfile -t assetops-api .
+      - name: Run image and wait for /health
+        run: |
+          docker run -d --name api -p 10000:10000 \
+            -e PORT=10000 \
+            -e Cors__AllowedOrigins__0=https://app.example.com \
+            assetops-api
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 30 --max-time 5 \
+            http://localhost:10000/health || { docker logs api; exit 1; }
 
   web:
     runs-on: ubuntu-26.04
@@ -39,10 +48,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npx tsc -b
       - run: npm run build
+        env:
+          VITE_API_BASE_URL: https://api.example.com

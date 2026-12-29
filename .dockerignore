@@ -1,0 +1,8 @@
+# Chặn tất cả, chỉ mở những gì image API cần, để .env và file riêng không thể lọt vào image.
+*
+!global.json
+!Directory.Build.props
+!api/
+**/bin
+**/obj
+**/.env*

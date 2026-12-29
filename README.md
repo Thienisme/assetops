@@ -4,7 +4,7 @@ Hệ thống quản lý thiết bị, bảo trì và kiểm định cho chuỗi 
 
 ## Cần có
 
-.NET SDK 10, Node.js 22.13 trở lên, Docker.
+.NET SDK 10, Node.js theo phiên bản trong `.node-version`, Docker.
 
 ## Chạy local
 
@@ -46,5 +46,21 @@ Web gọi API qua `/api`; Vite chuyển tiếp sang cổng 5080 và bỏ tiền 
 ```bash
 dotnet test
 npm --prefix web run lint
-npm --prefix web run build
+VITE_API_BASE_URL=http://localhost:10000 npm --prefix web run build
 ```
+
+Chạy thử image API giống bản deploy:
+
+```bash
+docker build -f api/Dockerfile -t assetops-api .
+docker run --rm -p 10000:10000 -e PORT=10000 -e Cors__AllowedOrigins__0=http://localhost:4173 assetops-api
+npm --prefix web run preview    # ở terminal khác, http://localhost:4173
+```
+
+## Biến môi trường khi deploy
+
+| Biến | Nơi đặt | Ý nghĩa |
+| --- | --- | --- |
+| `PORT` | API | Cổng API lắng nghe, Render tự đặt. Mặc định 8080 |
+| `Cors__AllowedOrigins__0` | API | Địa chỉ web được phép gọi API, không có dấu `/` ở cuối. Bắt buộc, thiếu thì API không khởi động |
+| `VITE_API_BASE_URL` | Web, lúc build | Địa chỉ đầy đủ của API, không có dấu `/` ở cuối. Đổi giá trị thì phải build lại |

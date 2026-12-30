@@ -1,4 +1,5 @@
 using AssetOps.Api.Data;
+using AssetOps.Api.Features.Auth;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,25 +13,37 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(connectionString);
 });
 
-// Local đi qua proxy của Vite nên không cần CORS. Ở nơi khác, thiếu cấu hình này thì trình duyệt chặn
-// mọi request và web chỉ hiện "đang khởi động", nên dừng ngay để thấy nguyên nhân.
+// Danh sách này dùng cho cả CORS và kiểm tra Origin. Thiếu nó thì trình duyệt chặn mọi request và web
+// chỉ hiện "đang khởi động", nên dừng ngay để thấy nguyên nhân.
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-if (allowedOrigins.Length == 0 && !builder.Environment.IsDevelopment())
+if (allowedOrigins.Length == 0)
 {
     throw new InvalidOperationException("Thiếu Cors:AllowedOrigins. Đặt biến môi trường Cors__AllowedOrigins__0 là địa chỉ của web.");
 }
 
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-    policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+    policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
-builder.Services.AddHealthChecks();
+builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres");
+builder.AddAuth();
 
 var app = builder.Build();
 
-app.UseCors();
+await app.PrepareDatabaseAsync();
 
-// /health chỉ trả lời "API còn sống không". Predicate trả false để bỏ qua mọi check
-// đăng ký sau này, kể cả check database (sẽ nằm ở /health/ready).
-app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+// Cho 401, 403 và 404 có nội dung ProblemDetails thay vì rỗng.
+app.UseStatusCodePages();
+app.UseCors();
+app.UseOriginCheck(allowedOrigins);
+app.UseAuthentication();
+app.UseAuthorization();
+
+// /health chỉ trả lời "API còn sống không" và là health check của Render. Predicate trả false để
+// bỏ qua check database, nếu không Neon không ngủ được.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
+app.MapAuth();
 
 app.Run();

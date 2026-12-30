@@ -1,14 +1,11 @@
 using System.Net;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace AssetOps.Api.Tests;
 
-public class HealthTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class HealthTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
     public async Task Health_ReturnsOk()
@@ -40,16 +37,16 @@ public class HealthTests(WebApplicationFactory<Program> factory)
         Assert.False(checkWasRun);
     }
 
+    // ApiFactory mặc định trỏ tới một database không tồn tại.
     [Fact]
-    public async Task Health_ReturnsOk_WhenDatabaseIsUnreachable()
+    public async Task L11_DatabaseIsDown_OnlyReadinessFails()
     {
-        var client = factory
-            .WithWebHostBuilder(builder => builder.UseSetting(
-                "ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=none;Username=none;Timeout=1"))
-            .CreateClient();
+        var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/health");
+        var health = await client.GetAsync("/health");
+        var ready = await client.GetAsync("/health/ready");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
     }
 }

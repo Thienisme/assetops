@@ -2,6 +2,7 @@ using AssetOps.Api.Data;
 using AssetOps.Api.Features.Assets;
 using AssetOps.Api.Features.Auth;
 using AssetOps.Api.Features.Catalog;
+using Microsoft.AspNetCore.Identity;
 
 namespace AssetOps.Api.Tests.Data;
 
@@ -46,6 +47,23 @@ public static class TestData
             BranchId = branchId,
         };
         db.Add(user);
+        await db.SaveChangesAsync();
+        return user;
+    }
+
+    public static async Task<User> AddUserWithPasswordAsync(
+        this AppDbContext db,
+        string password,
+        UserRole role = UserRole.Technician,
+        bool isActive = true,
+        bool lockoutEnabled = true)
+    {
+        var branchId = role is UserRole.Manager or UserRole.Employee ? (await db.AddBranchAsync()).Id : (Guid?)null;
+        var user = await db.AddUserAsync(role, branchId);
+        user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password);
+        user.SecurityStamp = Guid.NewGuid().ToString();
+        user.IsActive = isActive;
+        user.LockoutEnabled = lockoutEnabled;
         await db.SaveChangesAsync();
         return user;
     }

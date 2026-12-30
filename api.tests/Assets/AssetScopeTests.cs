@@ -80,12 +80,14 @@ public class AssetScopeTests(DatabaseFixture database) : IAsyncLifetime
         var assetB = await _db.AddAssetAsync(await _db.AddBranchAsync());
 
         var list = await ListAsync(client);
+        // Danh sách phân trang, nên tìm theo mã thay vì mong cả hai nằm ở trang đầu.
+        var foundA = await ListAsync(client, $"?search={assetA.AssetCode}");
+        var foundB = await ListAsync(client, $"?search={assetB.AssetCode}");
         var detailA = await client.GetAsync($"/assets/{assetA.Id}");
         var detailB = await client.GetAsync($"/assets/{assetB.Id}");
 
-        var ids = list.Items.Select(a => a.Id).ToList();
-        Assert.Contains(assetA.Id, ids);
-        Assert.Contains(assetB.Id, ids);
+        Assert.Equal([assetA.Id], foundA.Items.Select(a => a.Id));
+        Assert.Equal([assetB.Id], foundB.Items.Select(a => a.Id));
         Assert.Equal(await _db.Assets.CountAsync(), list.Total);
         Assert.Equal(HttpStatusCode.OK, detailA.StatusCode);
         Assert.Equal(HttpStatusCode.OK, detailB.StatusCode);
@@ -150,9 +152,9 @@ public class AssetScopeTests(DatabaseFixture database) : IAsyncLifetime
 
     private Task<Branch> BranchOfAsync(User user) => _db.Branches.SingleAsync(b => b.Id == user.BranchId);
 
-    private static async Task<AssetListResponse> ListAsync(HttpClient client)
+    private static async Task<AssetListResponse> ListAsync(HttpClient client, string query = "")
     {
-        var response = await client.GetAsync("/assets");
+        var response = await client.GetAsync($"/assets{query}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AssetListResponse>())!;
     }

@@ -62,4 +62,25 @@ public static class SeedData
             }
         }
     }
+
+    // Tách khỏi bước tạo tài khoản, vì database đã deploy có tài khoản từ trước khi có loại thiết bị.
+    // Không điền thông tin rà soát kiểm định: đó là việc của người có nghiệp vụ.
+    public static async Task EnsureDeviceTypesAsync(AppDbContext db)
+    {
+        if (await db.DeviceTypes.AnyAsync())
+        {
+            return;
+        }
+
+        db.AddRange(
+            new DeviceType { Code = "ECG", Name = "Máy điện tim" },
+            new DeviceType { Code = "BP", Name = "Huyết áp kế" },
+            new DeviceType { Code = "THERMO", Name = "Nhiệt kế y học" },
+            new DeviceType { Code = "ULTRASOUND", Name = "Máy siêu âm" },
+            new DeviceType { Code = "DEFIB", Name = "Máy phá rung tim" },
+            new DeviceType { Code = "LAMP", Name = "Đèn mổ" },
+            new DeviceType { Code = "AUTOCLAVE", Name = "Nồi hấp tiệt trùng" },
+            new DeviceType { Code = "CENTRIFUGE", Name = "Máy ly tâm" });
+        await db.SaveChangesAsync();
+    }
 }

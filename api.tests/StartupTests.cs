@@ -34,6 +34,25 @@ public class StartupTests(DatabaseFixture database)
         Assert.All(users, u => Assert.Equal(u.Role == UserRole.Admin, u.LockoutEnabled));
     }
 
+    // Bản đã deploy có tài khoản từ trước, nên loại thiết bị không được phụ thuộc vào bước tạo tài khoản.
+    [Fact]
+    public async Task D2_DatabaseWithUsersButNoDeviceTypes_GetsThemOnce()
+    {
+        var connectionString = database.NewDatabaseConnectionString();
+        await using var db = DatabaseFixture.CreateContext(connectionString);
+        await StartAsync(connectionString);
+        await db.DeviceTypes.ExecuteDeleteAsync();
+
+        await StartAsync(connectionString);
+        var first = await db.DeviceTypes.AsNoTracking().ToListAsync();
+        await StartAsync(connectionString);
+
+        Assert.NotEmpty(first);
+        Assert.Equal(first.Count, await db.DeviceTypes.CountAsync());
+        // Chưa ai rà soát thì không được coi là "không cần kiểm định".
+        Assert.All(first, d => Assert.Null(d.InspectionReviewedAt));
+    }
+
     [Fact]
     public async Task L10_SeededUsers_LogInOnlyWithTheirOwnPassword()
     {

@@ -69,7 +69,11 @@ public static class TestData
     }
 
     public static async Task<Asset> AddAssetAsync(
-        this AppDbContext db, Branch branch, Room? room = null, string? assetCode = null)
+        this AppDbContext db,
+        Branch branch,
+        Room? room = null,
+        string? assetCode = null,
+        Action<Asset>? configure = null)
     {
         var deviceType = await db.AddDeviceTypeAsync();
         var asset = new Asset
@@ -81,6 +85,7 @@ public static class TestData
             RoomId = room?.Id,
             UpdatedAt = DateTimeOffset.UtcNow,
         };
+        configure?.Invoke(asset);
         db.Add(asset);
         await db.SaveChangesAsync();
         return asset;

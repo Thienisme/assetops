@@ -31,6 +31,7 @@ AssetOps quản lý thiết bị cho một chuỗi phòng khám: ai chịu trác
 - PostgreSQL local dùng cổng **5433** trên máy host, cấu hình qua `.env`, vì cổng 5432 đã có dự án khác dùng.
 - Tên bảng và cột theo `snake_case` nhờ `EFCore.NamingConventions`, ghim bản **10.x** cho khớp EF Core 10, không dùng 11.x. SQL trong `CHECK` và partial index viết tay theo `snake_case`.
 - Đăng nhập dùng `AddIdentityCore` và `IdentityUserContext`, không có bảng role. Vai trò chỉ nằm ở `users.role`.
+- Tìm kiếm không phân biệt dấu nhờ extension `unaccent`, bật bằng migration. So khớp bằng `strpos` thay cho `LIKE`, nên `%` và `_` là chữ thường. Không dùng được index, chấp nhận với vài nghìn thiết bị.
 - Các bảng của Identity đặt tên thủ công bằng `ToTable`: `users`, `user_claims`, `user_logins`, `user_tokens`.
 - Khóa Data Protection lưu trong bảng kỹ thuật `data_protection_keys`, vì ổ đĩa trên Render mất sau mỗi lần deploy. Khóa không được mã hóa: ai đọc được database thì giả được cookie. Chấp nhận cho bản demo.
 
@@ -48,7 +49,7 @@ AssetOps quản lý thiết bị cho một chuỗi phòng khám: ai chịu trác
 - Render và Neon đặt cùng khu vực, ưu tiên Singapore.
 - Neon dùng hai biến môi trường: chuỗi pooled (địa chỉ có `-pooler`) cho API, chuỗi direct cho migration. Cả hai ở dạng Npgsql với `SSL Mode=VerifyFull`; chuỗi pooled thêm `No Reset On Close=true`, vì pooler không giữ phiên.
 - Migration được kiểm tra mỗi lần API thức dậy. Thiếu chuỗi migration ở production thì API không khởi động.
-- Dữ liệu mẫu gồm 2 cơ sở và 6 tài khoản, chỉ tạo khi database chưa có tài khoản nào và có đủ hai biến mật khẩu: một cho tài khoản demo, một cho Admin. Hai mật khẩu phải khác nhau vì mật khẩu demo là công khai.
+- Dữ liệu mẫu gồm 2 cơ sở và 6 tài khoản, chỉ tạo khi database chưa có tài khoản nào và có đủ hai biến mật khẩu: một cho tài khoản demo, một cho Admin. Loại thiết bị mẫu xét riêng, thêm khi bảng đó còn trống. Hai mật khẩu phải khác nhau vì mật khẩu demo là công khai.
 - `/health` chỉ kiểm tra API còn sống và là health check của Render. `/health/ready` kiểm tra thêm kết nối database, không dùng làm health check của Render để Neon được ngủ.
 - Neon miễn phí chỉ khôi phục được trong 6 giờ gần nhất, nên backup bằng `pg_dump` trước migration lớn.
 - Database miễn phí của Render không dùng, vì hết hạn sau 30 ngày.
@@ -334,6 +335,7 @@ Mỗi nghiệp vụ là một endpoint hành động riêng. Không có endpoint
 | Nhóm | Endpoint | Vai trò |
 | --- | --- | --- |
 | Đăng nhập | `POST /auth/login`, `POST /auth/logout`, `GET /me` | Mọi người |
+| Danh mục | `GET /branches`, `/rooms`, `/device-types` | Đã đăng nhập; phòng theo phạm vi cơ sở |
 | Danh mục | CRUD `/branches`, `/rooms`, `/users`, `/device-types` | Admin |
 | Tài sản | `GET /assets`, `GET /assets/{id}`, `GET /assets/{id}/events` | Theo phạm vi cơ sở |
 | Tài sản | `POST /assets`, `PUT /assets/{id}` | Manager |
@@ -371,9 +373,19 @@ Trên web:
 - Quay lại tab thì web hỏi lại `/me`, nên hết phiên hoặc bị khóa sẽ về trang đăng nhập.
 - Menu chỉ có những trang đã dùng được và ẩn theo vai trò. Đây chỉ là hiển thị; quyền do API quyết định.
 
+Quy tắc cho API tài sản:
+
+- Manager tạo asset ở cơ sở của mình, `branchId` gửi lên bị bỏ qua. Admin bắt buộc chọn cơ sở.
+- `PUT` chỉ sửa thông tin mô tả, gồm cả `asset_code`. Client gửi kèm `version` đã đọc; API so với chính giá trị đó, vì version vừa đọc lại từ database thì luôn khớp.
+- `relocate` chỉ đổi phòng trong cùng cơ sở, cho phép cả khi đang `Assigned`. Asset `InTransfer` hoặc `Disposed` trả 409 `INVALID_TRANSITION`.
+- Dữ liệu gửi lên không làm đổi gì thì không ghi, không tạo sự kiện và giữ nguyên version. `asset_events.changes` chỉ gồm trường đã đổi.
+- `purchase_price` chỉ trả về cho Admin và Manager, kể cả trong lịch sử. Vai trò khác vẫn thấy có sự kiện, nhưng không thấy trường giá.
+- Danh sách và lịch sử phân trang: mặc định 20 dòng, quá 100 thì trả 400. Lịch sử xếp mới nhất trước.
+- Dữ liệu sai trả 400 `VALIDATION_FAILED`, kèm `errors` theo tên trường.
+
 Asset ngoài phạm vi trả 404, để không lộ là nó tồn tại. Bên nhận của transfer `InTransit` được xem asset dù nó chưa thuộc cơ sở mình. Admin làm được mọi việc của Manager.
 
-Lỗi 409 dùng `ProblemDetails` kèm `code`: `ASSET_NOT_AVAILABLE`, `CONCURRENT_UPDATE`, `ASSET_OUT_OF_SERVICE`, `INSPECTION_BLOCKED`, `INVALID_TRANSITION`, `REPAIR_ALREADY_OPEN`.
+Lỗi 409 dùng `ProblemDetails` kèm `code`: `ASSET_NOT_AVAILABLE`, `CONCURRENT_UPDATE`, `ASSET_OUT_OF_SERVICE`, `INSPECTION_BLOCKED`, `INVALID_TRANSITION`, `REPAIR_ALREADY_OPEN`, `ASSET_CODE_TAKEN`.
 
 ## Acceptance tests
 
@@ -420,6 +432,30 @@ C1 chưa đủ để chứng minh token hoạt động, vì unique index cũng l
 | P5 | Admin hoặc Technician lấy danh sách và chi tiết | Thấy thiết bị của mọi cơ sở |
 | P6 | Chuyển Manager sang cơ sở khác khi cookie còn hạn | Request tiếp theo thấy dữ liệu cơ sở mới, không còn thấy cơ sở cũ |
 | P7 | Thiếu `branch_id`, hoặc vai trò không thuộc 4 vai trò | Không thấy thiết bị nào |
+
+### Tài sản và danh mục
+
+| Mã | Tình huống | Kết quả |
+| --- | --- | --- |
+| A1 | Manager tạo asset, có hoặc không gửi `branchId` khác; Admin không chọn cơ sở | Asset của Manager luôn thuộc cơ sở mình; Admin nhận 400 |
+| A2 | Employee, Technician tạo, sửa, đổi phòng | 403, dữ liệu không đổi |
+| A3 | Tạo, sửa, đổi phòng; và khi sự kiện không lưu được | Mỗi lần đúng một sự kiện, chỉ gồm trường đã đổi; sự kiện lỗi thì asset cũng không đổi |
+| A4 | Gửi lại dữ liệu y hệt | Không có sự kiện, version giữ nguyên |
+| A5 | Client đọc, người khác lưu, client gửi version cũ | 409 `CONCURRENT_UPDATE` |
+| A6 | Người khác lưu xen giữa lúc API đọc và lưu | 409 `CONCURRENT_UPDATE`, không có sự kiện |
+| A7 | Trùng mã, kể cả khác hoa thường | 409 `ASSET_CODE_TAKEN`, không có sự kiện |
+| A8 | `PUT` kèm cơ sở, phòng, trạng thái | Các cột đó không đổi |
+| A9 | Phòng của cơ sở khác, phòng không tồn tại | Cùng một lỗi 400 |
+| A10 | Sửa, đổi phòng khi `Disposed`, `InTransfer`, `Assigned` | Theo quy tắc ở trên |
+| A11 | Bốn vai trò xem danh sách, chi tiết, lịch sử | Chỉ Admin và Manager thấy giá mua |
+| A12 | Tìm "may dien tim", "đèn mổ", `%`, `_`; các bộ lọc | Không phân biệt dấu và hoa thường; ký tự đặc biệt là chữ thường |
+| A13 | Phân trang | Không sót, không trùng; ngoài giới hạn trả 400 |
+| A14 | Manager gọi mọi endpoint của asset cơ sở khác | 404 giống hệt asset không tồn tại |
+| A15 | Dữ liệu sai hoặc thiếu | 400, chỉ đúng trường sai |
+| A16 | Xem chi tiết | Có tên loại, cơ sở, phòng và version |
+| A17 | Xem lịch sử | Mới nhất trước, có tên người thực hiện, có phân trang |
+| D1 | Bốn vai trò đọc danh mục | Mọi người thấy cơ sở và loại thiết bị; phòng theo phạm vi |
+| D2 | Database đã có tài khoản nhưng chưa có loại thiết bị | Khởi động thì được thêm, đúng một lần |
 
 ### Đăng nhập và khởi động
 

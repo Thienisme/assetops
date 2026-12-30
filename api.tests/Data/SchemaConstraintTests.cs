@@ -1,4 +1,6 @@
+using System.Text.Json;
 using AssetOps.Api.Data;
+using AssetOps.Api.Features.Assets;
 using AssetOps.Api.Features.Auth;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -169,12 +171,26 @@ public class SchemaConstraintTests(DatabaseFixture database)
         await db.Database.ExecuteSqlAsync(
             $"UPDATE device_types SET inspection_reviewed_at = now(), inspection_reviewed_by = {reviewer.Id} WHERE id = {reviewedType.Id}");
 
+        var actor = await db.AddUserAsync(UserRole.Admin, branchId: null);
+        var assetWithHistory = await db.AddAssetAsync(branchWithAsset);
+        db.Add(new AssetEvent
+        {
+            AssetId = assetWithHistory.Id,
+            Type = AssetEventType.Created,
+            ActorId = actor.Id,
+            OccurredAt = DateTimeOffset.UtcNow,
+            Changes = JsonSerializer.SerializeToElement(new { }),
+        });
+        await db.SaveChangesAsync();
+
         await AssertDeleteRestrictedAsync(db, "branches", room.BranchId, "fk_rooms_branches_branch_id");
         await AssertDeleteRestrictedAsync(db, "branches", branchWithUser.Id, "fk_users_branches_branch_id");
         await AssertDeleteRestrictedAsync(db, "branches", branchWithAsset.Id, "fk_assets_branches_branch_id");
         await AssertDeleteRestrictedAsync(db, "rooms", usedRoom.Id, "fk_assets_rooms_room_id_branch_id");
         await AssertDeleteRestrictedAsync(db, "device_types", asset.DeviceTypeId, "fk_assets_device_types_device_type_id");
         await AssertDeleteRestrictedAsync(db, "users", reviewer.Id, "fk_device_types_users_inspection_reviewed_by");
+        await AssertDeleteRestrictedAsync(db, "assets", assetWithHistory.Id, "fk_asset_events_assets_asset_id");
+        await AssertDeleteRestrictedAsync(db, "users", actor.Id, "fk_asset_events_users_actor_id");
     }
 
     private static async Task<(Guid First, Guid Second)> AddTwoRowsAsync(AppDbContext db, string table)

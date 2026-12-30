@@ -9,13 +9,12 @@ public static class AssetScope
     // Đổi lại, endpoint nào đọc thiết bị cũng phải tự gọi hàm này.
     public static IQueryable<Asset> VisibleTo(this IQueryable<Asset> assets, ClaimsPrincipal user)
     {
-        if (user.IsInRole(nameof(UserRole.Admin)) || user.IsInRole(nameof(UserRole.Technician)))
+        if (user.SeesAllBranches())
         {
             return assets;
         }
 
-        var belongsToBranch = user.IsInRole(nameof(UserRole.Manager)) || user.IsInRole(nameof(UserRole.Employee));
-        if (belongsToBranch && Guid.TryParse(user.FindFirstValue(AuthSetup.BranchIdClaim), out var branchId))
+        if (user.OwnBranchId() is { } branchId)
         {
             return assets.Where(a => a.BranchId == branchId);
         }
@@ -23,4 +22,7 @@ public static class AssetScope
         // Vai trò lạ hoặc thiếu cơ sở là dữ liệu sai, nên không cho xem gì thay vì cho xem hết.
         return assets.Where(a => false);
     }
+
+    public static bool SeesPurchasePrice(this ClaimsPrincipal user) =>
+        user.IsInRole(nameof(UserRole.Admin)) || user.IsInRole(nameof(UserRole.Manager));
 }

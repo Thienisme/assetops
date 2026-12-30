@@ -33,17 +33,24 @@ var app = builder.Build();
 
 await app.PrepareDatabaseAsync();
 
+// Lỗi chưa xử lý trả 500 dạng ProblemDetails, không kèm nội dung exception.
+app.UseExceptionHandler();
 // Cho 401, 403 và 404 có nội dung ProblemDetails thay vì rỗng.
 app.UseStatusCodePages();
 app.UseCors();
 app.UseOriginCheck(allowedOrigins);
+// Phải đứng sau UseCors: /health kết thúc ngay ở bước này mà web vẫn cần header CORS của nó.
+app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
 // /health chỉ trả lời "API còn sống không" và là health check của Render. Predicate trả false để
-// bỏ qua check database, nếu không Neon không ngủ được.
-app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
-app.MapHealthChecks("/health/ready").AllowAnonymous();
+// bỏ qua check database, nếu không Neon không ngủ được. Cả hai endpoint dùng ShortCircuit để bỏ qua
+// bước xác thực cookie, vì bước đó cũng đọc database và sẽ lỗi khi database tắt.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false })
+    .AllowAnonymous()
+    .ShortCircuit();
+app.MapHealthChecks("/health/ready").AllowAnonymous().ShortCircuit();
 app.MapAuth();
 
 app.Run();

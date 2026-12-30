@@ -430,6 +430,8 @@ C1 chưa đủ để chứng minh token hoạt động, vì unique index cũng l
 | L14 | Không dùng quá 8 giờ | 401; còn dùng thì được gia hạn |
 | L15 | Đăng xuất | Request tiếp theo nhận 401 |
 | L16 | Thiếu chuỗi kết nối hoặc migration lỗi ở production | API không mở cổng |
+| L17 | Endpoint ném lỗi chưa xử lý ở production | 500 dạng ProblemDetails, có header CORS, không lộ nội dung exception |
+| L18 | Đã đăng nhập, rồi database tắt | Kèm cookie, `/health` vẫn 200 và `/health/ready` trả 503 |
 
 Sau mỗi test, chạy một truy vấn kiểm tra invariant 1 và 2: số asset lệch giữa `custody_state` và bảng nghiệp vụ phải bằng 0.
 

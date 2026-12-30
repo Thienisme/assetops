@@ -139,16 +139,18 @@ public class AuthTests(DatabaseFixture database) : IAsyncLifetime
     {
         await using var factory = CreateFactory(database.ConnectionString);
         var withAdminEndpoint = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddSingleton<IStartupFilter, AdminOnlyEndpoint>()));
+            services.AddSingleton<IStartupFilter>(new ExtraEndpoint(endpoints => endpoints
+                .MapGet("/test/admin-only", () => Results.Ok())
+                .RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Admin)))))));
         var user = await _db.AddUserWithPasswordAsync(Password, UserRole.Admin);
         var client = withAdminEndpoint.CreateClient();
         client.DefaultRequestHeaders.Add("Origin", ApiFactory.WebOrigin);
         await LoginAsync(client, user.UserName!, Password);
 
-        var asAdmin = await client.GetAsync(AdminOnlyEndpoint.Path);
+        var asAdmin = await client.GetAsync("/test/admin-only");
         await _db.Users.Where(u => u.Id == user.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, UserRole.Technician));
-        var asTechnician = await client.GetAsync(AdminOnlyEndpoint.Path);
+        var asTechnician = await client.GetAsync("/test/admin-only");
 
         Assert.Equal(HttpStatusCode.OK, asAdmin.StatusCode);
         await AssertProblemAsync(asTechnician, HttpStatusCode.Forbidden);
@@ -280,6 +282,54 @@ public class AuthTests(DatabaseFixture database) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/me")).StatusCode);
     }
 
+    // Thiếu header CORS thì trình duyệt giấu câu trả lời, và web tưởng nhầm là API không chạy.
+    [Fact]
+    public async Task L17_UnhandledExceptionInProduction_Returns500ProblemWithCorsAndNoDetails()
+    {
+        const string secret = "Password=khong-duoc-lo";
+        await using var factory = CreateFactory(database.ConnectionString, "Production");
+        var client = CreateBrowser(factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<IStartupFilter>(new ExtraEndpoint(endpoints => endpoints
+                .MapGet("/test/throw", IResult () => throw new InvalidOperationException(secret)))))));
+        var user = await _db.AddUserWithPasswordAsync(Password);
+        await LoginAsync(client, user.UserName!, Password);
+
+        var response = await client.GetAsync("/test/throw");
+
+        await AssertProblemAsync(response, HttpStatusCode.InternalServerError);
+        Assert.Equal([ApiFactory.WebOrigin], response.Headers.GetValues("Access-Control-Allow-Origin"));
+        Assert.Equal(["true"], response.Headers.GetValues("Access-Control-Allow-Credentials"));
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(secret, body);
+        Assert.DoesNotContain(nameof(InvalidOperationException), body);
+    }
+
+    [Theory]
+    [InlineData("/health", HttpStatusCode.OK, "Healthy")]
+    [InlineData("/health/ready", HttpStatusCode.ServiceUnavailable, "Unhealthy")]
+    public async Task L18_HealthWithLoginCookie_AnswersWhenDatabaseIsDown(
+        string path, HttpStatusCode expected, string expectedBody)
+    {
+        var connectionString = database.NewDatabaseConnectionString();
+        await using var db = DatabaseFixture.CreateContext(connectionString);
+        await db.Database.MigrateAsync();
+        var user = await db.AddUserWithPasswordAsync(Password);
+        await using var factory = CreateFactory(connectionString, "Production");
+        var client = CreateBrowser(factory);
+        await LoginAsync(client, user.UserName!, Password);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/me")).StatusCode);
+
+        await db.Database.EnsureDeletedAsync();
+
+        var health = await client.GetAsync(path);
+        Assert.Equal(expected, health.StatusCode);
+        Assert.Equal(expectedBody, await health.Content.ReadAsStringAsync());
+        // Web gọi /health từ tên miền khác nên vẫn cần header này.
+        Assert.Equal([ApiFactory.WebOrigin], health.Headers.GetValues("Access-Control-Allow-Origin"));
+        // Chắc chắn cookie được gửi đi và database đã tắt thật.
+        Assert.Equal(HttpStatusCode.InternalServerError, (await client.GetAsync("/me")).StatusCode);
+    }
+
     private static ApiFactory CreateFactory(string connectionString, string environment = "Development") => new()
     {
         Environment = environment,
@@ -334,19 +384,15 @@ public class AuthTests(DatabaseFixture database) : IAsyncLifetime
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
     }
 
-    // Chưa có endpoint nào giới hạn vai trò, nên test gắn thêm một cái vào đúng pipeline thật.
-    private sealed class AdminOnlyEndpoint : IStartupFilter
+    // Gắn thêm endpoint chỉ dùng cho test vào sau đúng pipeline thật.
+    private sealed class ExtraEndpoint(Action<IEndpointRouteBuilder> map) : IStartupFilter
     {
-        public const string Path = "/test/admin-only";
-
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
             next(app);
             app.UseRouting();
             app.UseAuthorization();
-            app.UseEndpoints(endpoints => endpoints
-                .MapGet(Path, () => Results.Ok())
-                .RequireAuthorization(policy => policy.RequireRole(nameof(UserRole.Admin))));
+            app.UseEndpoints(map);
         };
     }
 }

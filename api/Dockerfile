@@ -7,10 +7,12 @@ WORKDIR /src
 # Chép file dự án trước để Docker dùng lại lớp restore khi chỉ đổi code.
 COPY global.json Directory.Build.props ./
 COPY api/AssetOps.Api.csproj api/
-RUN dotnet restore api/AssetOps.Api.csproj
+# ReadyToRun biên dịch sẵn code, vì CPU của gói miễn phí yếu mà API khởi động lại mỗi lần thức dậy.
+RUN dotnet restore api/AssetOps.Api.csproj --runtime linux-x64 -p:PublishReadyToRun=true
 
 COPY api/ api/
-RUN dotnet publish api/AssetOps.Api.csproj --no-restore --configuration Release --output /app
+RUN dotnet publish api/AssetOps.Api.csproj --no-restore --configuration Release --output /app \
+    --runtime linux-x64 --self-contained false -p:PublishReadyToRun=true
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
 WORKDIR /app

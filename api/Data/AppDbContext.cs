@@ -1,6 +1,7 @@
 using AssetOps.Api.Features.Assets;
 using AssetOps.Api.Features.Auth;
 using AssetOps.Api.Features.Catalog;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -9,12 +10,13 @@ namespace AssetOps.Api.Data;
 
 // IdentityUserContext không có bảng role: vai trò chỉ nằm ở users.role.
 public class AppDbContext(DbContextOptions<AppDbContext> options)
-    : IdentityUserContext<User, Guid>(options)
+    : IdentityUserContext<User, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<DeviceType> DeviceTypes => Set<DeviceType>();
     public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
         optionsBuilder.UseSnakeCaseNamingConvention();

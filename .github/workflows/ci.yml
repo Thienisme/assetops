@@ -29,14 +29,23 @@ jobs:
       - run: dotnet build --no-restore
       - run: dotnet test --no-build
       - run: docker build -f api/Dockerfile -t assetops-api .
-      - name: Run image and wait for /health
+      - name: Run image with PostgreSQL and wait for /health/ready
         run: |
-          docker run -d --name api -p 10000:10000 \
+          password=$(openssl rand -hex 16)
+          docker network create smoke
+          docker run -d --name db --network smoke \
+            -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=assetops postgres:18
+          timeout 60 sh -c 'until docker exec db pg_isready -h 127.0.0.1 -q; do sleep 1; done'
+
+          connection="Host=db;Database=assetops;Username=postgres;Password=$password"
+          docker run -d --name api --network smoke -p 10000:10000 \
             -e PORT=10000 \
             -e Cors__AllowedOrigins__0=https://app.example.com \
+            -e "ConnectionStrings__Default=$connection" \
+            -e "ConnectionStrings__Migrations=$connection" \
             assetops-api
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 30 --max-time 5 \
-            http://localhost:10000/health || { docker logs api; exit 1; }
+            http://localhost:10000/health http://localhost:10000/health/ready || { docker logs api; exit 1; }
 
   web:
     runs-on: ubuntu-26.04

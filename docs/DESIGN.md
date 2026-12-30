@@ -32,6 +32,7 @@ AssetOps quản lý thiết bị cho một chuỗi phòng khám: ai chịu trác
 - Tên bảng và cột theo `snake_case` nhờ `EFCore.NamingConventions`, ghim bản **10.x** cho khớp EF Core 10, không dùng 11.x. SQL trong `CHECK` và partial index viết tay theo `snake_case`.
 - Đăng nhập dùng `AddIdentityCore` và `IdentityUserContext`, không có bảng role. Vai trò chỉ nằm ở `users.role`.
 - Các bảng của Identity đặt tên thủ công bằng `ToTable`: `users`, `user_claims`, `user_logins`, `user_tokens`.
+- Khóa Data Protection lưu trong bảng kỹ thuật `data_protection_keys`, vì ổ đĩa trên Render mất sau mỗi lần deploy. Khóa không được mã hóa: ai đọc được database thì giả được cookie. Chấp nhận cho bản demo.
 
 ### Hạ tầng demo
 
@@ -45,7 +46,9 @@ AssetOps quản lý thiết bị cho một chuỗi phòng khám: ai chịu trác
 - Không giữ API thức. API ngủ sau 15 phút không có request và mất khoảng 1 phút để dậy; web phải báo cho người dùng biết là đang chờ máy chủ khởi động.
 - Render miễn phí không có pre-deploy command, nên container chạy migration trước rồi mới mở API. Migration lỗi thì container dừng, deploy thất bại và bản cũ vẫn chạy.
 - Render và Neon đặt cùng khu vực, ưu tiên Singapore.
-- Neon dùng hai biến môi trường: chuỗi pooled (địa chỉ có `-pooler`) cho API, chuỗi direct cho migration.
+- Neon dùng hai biến môi trường: chuỗi pooled (địa chỉ có `-pooler`) cho API, chuỗi direct cho migration. Cả hai ở dạng Npgsql với `SSL Mode=VerifyFull`; chuỗi pooled thêm `No Reset On Close=true`, vì pooler không giữ phiên.
+- Migration được kiểm tra mỗi lần API thức dậy. Thiếu chuỗi migration ở production thì API không khởi động.
+- Dữ liệu mẫu gồm 2 cơ sở và 6 tài khoản, chỉ tạo khi database chưa có tài khoản nào và có đủ hai biến mật khẩu: một cho tài khoản demo, một cho Admin. Hai mật khẩu phải khác nhau vì mật khẩu demo là công khai.
 - `/health` chỉ kiểm tra API còn sống và là health check của Render. `/health/ready` kiểm tra thêm kết nối database, không dùng làm health check của Render để Neon được ngủ.
 - Neon miễn phí chỉ khôi phục được trong 6 giờ gần nhất, nên backup bằng `pg_dump` trước migration lớn.
 - Database miễn phí của Render không dùng, vì hết hạn sau 30 ngày.
@@ -351,6 +354,16 @@ Mỗi nghiệp vụ là một endpoint hành động riêng. Không có endpoint
 
 Khi đăng nhập, `role` được thêm vào claims của cookie. Mỗi request vẫn đọc `role`, `branch_id` và `is_active` từ database và quyết định quyền theo giá trị đó, không chỉ tin cookie. Nhờ vậy đổi vai trò, đổi cơ sở hoặc khóa tài khoản có hiệu lực ngay ở request tiếp theo. Tài khoản đã khóa nhận 401.
 
+Phiên đăng nhập:
+
+- Cookie `HttpOnly`, `Secure`, `SameSite=Lax`, không đặt `Domain`, hết hạn sau 8 giờ không dùng (sliding expiration). Ở production tên cookie có tiền tố `__Host-` để subdomain khác không ghi đè được.
+- Mỗi request so `security_stamp` trong cookie với database. Lệch thì trả 401, nên đổi mật khẩu làm mọi cookie cũ hết hiệu lực.
+- Đăng xuất chỉ xóa cookie trên trình duyệt; cookie đã bị sao chép trước đó vẫn dùng được đến khi hết hạn hoặc đổi mật khẩu.
+- Chống CSRF: request không phải `GET`, `HEAD`, `OPTIONS` phải có `Origin` nằm trong `Cors:AllowedOrigins`, kể cả đăng nhập và đăng xuất; sai hoặc thiếu thì trả 403 `ORIGIN_NOT_ALLOWED`. Chỉ dùng `SameSite=Lax` là chưa đủ, vì các trang khác cùng tên miền gốc vẫn được gửi cookie.
+- Sai mật khẩu 5 lần thì khóa tạm 15 phút, không ảnh hưởng phiên đang mở. Tài khoản demo tắt khóa tạm (`lockout_enabled = false`), vì mật khẩu công khai nên ai cũng có thể cố tình khóa chúng.
+- Sai tên, sai mật khẩu và đang bị khóa tạm nhận cùng một thông báo. Chỉ người nhập đúng mật khẩu mới biết tài khoản đã bị vô hiệu hóa.
+- Mọi endpoint mặc định cần đăng nhập, trừ `/health`, `/health/ready` và `/auth/login`.
+
 Asset ngoài phạm vi trả 404, để không lộ là nó tồn tại. Bên nhận của transfer `InTransit` được xem asset dù nó chưa thuộc cơ sở mình. Admin làm được mọi việc của Manager.
 
 Lỗi 409 dùng `ProblemDetails` kèm `code`: `ASSET_NOT_AVAILABLE`, `CONCURRENT_UPDATE`, `ASSET_OUT_OF_SERVICE`, `INSPECTION_BLOCKED`, `INVALID_TRANSITION`, `REPAIR_ALREADY_OPEN`.
@@ -396,6 +409,27 @@ C1 chưa đủ để chứng minh token hoạt động, vì unique index cũng l
 | P1 | Manager cơ sở A gọi API với asset cơ sở B | 404, dữ liệu không đổi |
 | P2 | Employee gọi `assign` | 403 |
 | P3 | Manager bên gửi tự xác nhận nhận | Bị từ chối |
+
+### Đăng nhập và khởi động
+
+| Mã | Tình huống | Kết quả |
+| --- | --- | --- |
+| L1 | Đăng nhập đúng | 200; cookie đúng các cờ ở trên; `/me` trả đúng người và cơ sở |
+| L2 | Sai mật khẩu, hoặc tên không tồn tại | 401, cùng một thông báo |
+| L3 | Tài khoản đã khóa | 401 |
+| L4 | Chưa đăng nhập | 401 dạng JSON, không redirect |
+| L5 | Khóa tài khoản khi cookie còn hạn | Request tiếp theo nhận 401 |
+| L6 | Đổi vai trò khi cookie còn hạn | Request tiếp theo theo vai trò mới; thiếu quyền nhận 403 dạng JSON |
+| L7 | Ghi dữ liệu với `Origin` lạ hoặc thiếu | 403 `ORIGIN_NOT_ALLOWED` |
+| L8 | API khởi động lại | Cookie cũ vẫn dùng được |
+| L9 | Admin sai mật khẩu 5 lần | Khóa tạm 15 phút; phiên đang mở không bị ảnh hưởng |
+| L10 | Khởi động 2 lần với dữ liệu mẫu | Không trùng; mật khẩu thiếu, yếu hoặc giống nhau thì API không khởi động và không để lại dữ liệu |
+| L11 | Database tắt | `/health` 200, `/health/ready` 503 |
+| L12 | Tài khoản demo sai mật khẩu 5 lần | Vẫn đăng nhập được |
+| L13 | Đổi mật khẩu | Cookie cũ nhận 401 |
+| L14 | Không dùng quá 8 giờ | 401; còn dùng thì được gia hạn |
+| L15 | Đăng xuất | Request tiếp theo nhận 401 |
+| L16 | Thiếu chuỗi kết nối hoặc migration lỗi ở production | API không mở cổng |
 
 Sau mỗi test, chạy một truy vấn kiểm tra invariant 1 và 2: số asset lệch giữa `custody_state` và bảng nghiệp vụ phải bằng 0.
 

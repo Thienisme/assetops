@@ -364,6 +364,13 @@ Phiên đăng nhập:
 - Sai tên, sai mật khẩu và đang bị khóa tạm nhận cùng một thông báo. Chỉ người nhập đúng mật khẩu mới biết tài khoản đã bị vô hiệu hóa.
 - Mọi endpoint mặc định cần đăng nhập, trừ `/health`, `/health/ready` và `/auth/login`.
 
+Trên web:
+
+- Mở trang thì web gọi `/me` trước. Chưa đăng nhập thì chuyển sang trang đăng nhập, đăng nhập xong quay lại đúng trang cũ.
+- Chờ quá 3 giây thì báo máy chủ đang khởi động. Không kết nối được thì tự thử lại trong 2 phút rồi mới báo lỗi. Riêng yêu cầu đăng nhập không tự gửi lại, vì có thể bị tính là nhập sai nhiều lần.
+- Quay lại tab thì web hỏi lại `/me`, nên hết phiên hoặc bị khóa sẽ về trang đăng nhập.
+- Menu chỉ có những trang đã dùng được và ẩn theo vai trò. Đây chỉ là hiển thị; quyền do API quyết định.
+
 Asset ngoài phạm vi trả 404, để không lộ là nó tồn tại. Bên nhận của transfer `InTransit` được xem asset dù nó chưa thuộc cơ sở mình. Admin làm được mọi việc của Manager.
 
 Lỗi 409 dùng `ProblemDetails` kèm `code`: `ASSET_NOT_AVAILABLE`, `CONCURRENT_UPDATE`, `ASSET_OUT_OF_SERVICE`, `INSPECTION_BLOCKED`, `INVALID_TRANSITION`, `REPAIR_ALREADY_OPEN`.

@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -35,5 +36,18 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             builder.UseSetting(key, value);
         }
+    }
+}
+
+public static class LoginExtensions
+{
+    public static async Task<HttpClient> CreateLoggedInClientAsync(
+        this WebApplicationFactory<Program> factory, string userName, string password)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Origin", ApiFactory.WebOrigin);
+        var response = await client.PostAsJsonAsync("/auth/login", new { userName, password });
+        response.EnsureSuccessStatusCode();
+        return client;
     }
 }

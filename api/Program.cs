@@ -1,6 +1,7 @@
 using AssetOps.Api.Data;
 using AssetOps.Api.Features.Assets;
 using AssetOps.Api.Features.Auth;
+using AssetOps.Api.Features.Catalog;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,8 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 builder.Services.AddProblemDetails();
+// Mặc định khi chạy Development, JSON hoặc tham số sai làm API trả 500. Cho giống production: 400.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgres");
 builder.AddAuth();
@@ -54,5 +57,6 @@ app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }
 app.MapHealthChecks("/health/ready").AllowAnonymous().ShortCircuit();
 app.MapAuth();
 app.MapAssets();
+app.MapCatalog();
 
 app.Run();

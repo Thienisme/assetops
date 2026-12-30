@@ -39,11 +39,13 @@ public static class DatabaseStartup
         }
 
         await using var scope = app.Services.CreateAsyncScope();
+        var seedDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await SeedData.EnsureCreatedAsync(
-            scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            seedDb,
             scope.ServiceProvider.GetRequiredService<UserManager<User>>(),
             demoPassword,
             adminPassword);
+        await SeedData.EnsureDeviceTypesAsync(seedDb);
     }
 
     private static void RequireConnectionString(IConfiguration configuration, string name)

@@ -11,6 +11,8 @@ namespace AssetOps.Api.Features.Auth;
 
 public static class AuthSetup
 {
+    public const string BranchIdClaim = "branch_id";
+
     private const string SecurityStampClaim = "security_stamp";
 
     public static void AddAuth(this WebApplicationBuilder builder)
@@ -79,11 +81,17 @@ public static class AuthSetup
             new(ClaimTypes.Role, user.Role.ToString()),
             new(SecurityStampClaim, user.SecurityStamp!),
         };
+        // Admin và Technician không thuộc cơ sở nào nên không có claim này.
+        if (user.BranchId is { } branchId)
+        {
+            claims.Add(new(BranchIdClaim, branchId.ToString()));
+        }
+
         return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
     }
 
-    // Cookie chỉ cho biết ai đang gọi. Vai trò và tình trạng tài khoản lấy từ database ở mỗi request,
-    // nên khóa tài khoản, đổi vai trò hoặc đổi mật khẩu có hiệu lực ngay.
+    // Cookie chỉ cho biết ai đang gọi. Vai trò, cơ sở và tình trạng tài khoản lấy từ database ở mỗi request,
+    // nên khóa tài khoản, đổi vai trò, đổi cơ sở hoặc đổi mật khẩu có hiệu lực ngay.
     private static async Task ReloadUserAsync(CookieValidatePrincipalContext context)
     {
         var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();

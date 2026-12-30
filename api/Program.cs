@@ -1,4 +1,5 @@
 using AssetOps.Api.Data;
+using AssetOps.Api.Features.Assets;
 using AssetOps.Api.Features.Auth;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
@@ -52,5 +53,6 @@ app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false }
     .ShortCircuit();
 app.MapHealthChecks("/health/ready").AllowAnonymous().ShortCircuit();
 app.MapAuth();
+app.MapAssets();
 
 app.Run();

@@ -352,7 +352,7 @@ Mỗi nghiệp vụ là một endpoint hành động riêng. Không có endpoint
 | Kiểm định | `POST /assets/{id}/inspection-records` | Manager |
 | Tổng quan | `GET /dashboard` | Admin, Manager |
 
-Khi đăng nhập, `role` được thêm vào claims của cookie. Mỗi request vẫn đọc `role`, `branch_id` và `is_active` từ database và quyết định quyền theo giá trị đó, không chỉ tin cookie. Nhờ vậy đổi vai trò, đổi cơ sở hoặc khóa tài khoản có hiệu lực ngay ở request tiếp theo. Tài khoản đã khóa nhận 401.
+Khi đăng nhập, `role` và `branch_id` được thêm vào claims của cookie. Mỗi request vẫn đọc `role`, `branch_id` và `is_active` từ database và quyết định quyền theo giá trị đó, không chỉ tin cookie. Nhờ vậy đổi vai trò, đổi cơ sở hoặc khóa tài khoản có hiệu lực ngay ở request tiếp theo. Tài khoản đã khóa nhận 401.
 
 Phiên đăng nhập:
 
@@ -416,6 +416,10 @@ C1 chưa đủ để chứng minh token hoạt động, vì unique index cũng l
 | P1 | Manager cơ sở A gọi API với asset cơ sở B | 404, dữ liệu không đổi |
 | P2 | Employee gọi `assign` | 403 |
 | P3 | Manager bên gửi tự xác nhận nhận | Bị từ chối |
+| P4 | Manager hoặc Employee lấy danh sách thiết bị | Chỉ có thiết bị của cơ sở mình, xếp theo `asset_code`; tổng số cũng chỉ tính các thiết bị đó |
+| P5 | Admin hoặc Technician lấy danh sách và chi tiết | Thấy thiết bị của mọi cơ sở |
+| P6 | Chuyển Manager sang cơ sở khác khi cookie còn hạn | Request tiếp theo thấy dữ liệu cơ sở mới, không còn thấy cơ sở cũ |
+| P7 | Thiếu `branch_id`, hoặc vai trò không thuộc 4 vai trò | Không thấy thiết bị nào |
 
 ### Đăng nhập và khởi động
 
